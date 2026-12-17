@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maize Spatial Transcriptomics Browser</title>
+    <link rel="icon" href="data:,">
+        <script src="https://d3js.org/d3.v7.min.js"></script>
+	<script src="https://biowasm.com/cdn/v3/aioli.js"></script>
+	<script src="https://code.jquery.com/jquery-3.6.3.min.js"></script>
+	<link
+	rel="stylesheet"
+	href="https://cdnjs.cloudflare.com/ajax/libs/selectize.js/0.15.2/css/selectize.default.min.css"
+	integrity="sha512-pTaEn+6gF1IeWv3W1+7X7eM60TFu/agjgoHmYhAfLEU8Phuf6JKiiE8YmsNC0aCgQv4192s4Vai8YZ6VNM6vyQ=="
+	crossorigin="anonymous"
+	referrerpolicy="no-referrer"
+	/>
+	<script
+	src="https://cdnjs.cloudflare.com/ajax/libs/selectize.js/0.15.2/js/selectize.min.js"
+	integrity="sha512-IOebNkvA/HZjMM7MxL0NYeLYEalloZ8ckak+NDtOViP7oiYzG5vn6WVXyrJDiJPhl4yRdmNAG49iuLmhkUdVsQ=="
+	crossorigin="anonymous"
+	referrerpolicy="no-referrer"
+	></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            overflow: auto;
+        }
+        #container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            /* height: 90vh; */
+        }
+        #svg-wrapper {
+            border: 1px solid #ccc;
+            margin-top: 2px;
+            overflow: hidden;
+            flex-grow: 1;
+            position: relative;
+			/*min-height: 700px; /* Ensure it doesn't shrink */
+        }
+        #svg-container {
+            width: 100%;
+            /* height: 100%; */
+			/* height: 110vw; */
+			/* aspect-ratio: 12/11; */
+			height: 700px; /* Fixed height for the SVG */
+			min-height: 700px; /* Ensure it doesn't shrink */
+        }
+        #controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .gene-control {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            padding: 5px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #f9f9f9;
+        }
+        select {
+            min-width: 200px;
+            padding: 5px;
+        }
+        #web-legend {
+            /* display: flex; */
+            gap: 10px;
+            margin-top: 10px;
+			margin-right: 10px;
+        }
+        .legend-item {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #f9f9f9;
+        }
+        .color-legend {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            margin-right: 5px;
+            border: 1px solid #333;
+        }
+        button {
+            padding: 5px 10px;
+            cursor: pointer;
+        }
+        .loading {
+            display: inline-block;
+            margin-left: 10px;
+            color: #666;
+        }
+        .zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .zoom-btn {
+            width: 30px;
+            height: 30px;
+            background: white;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .zoom-btn:hover {
+            background: #f0f0f0;
+        }
+        .no-selection {
+            color: #999;
+            font-style: italic;
+        }
+        #export-controls {
+            margin-top: 10px;
+        }
+        .svg-legend {
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+        }
+		.left {
+        float: left;
+        width: 20%;
+    }
+		.right {
+			float: right;
+			width: 80%;
+		}
+		div.tooltip-donut {
+			position: absolute;
+			text-align: center;
+			padding: .5rem;
+			background: #FFFFFF;
+			color: #313639;
+			border: 1px solid #313639;
+			border-radius: 8px;
+			pointer-events: none;
+			font-size: 0.8rem;
+		}
+		.selectize-input {
+			width: 200px; /* Or any other desired width */
+		}
+		.button-group {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+		/* button {
+            padding: 8px 16px;
+            border: none;
+            cursor: pointer;
+            width: 150px;
+        } */
+        #toggleSelection {
+            background-color: #4CAF50;
+            color: white;
+        }
+        #toggleSelection.active {
+            background-color: #f44336;
+        }
+        #clear {
+            background-color: #2196F3;
+            color: white;
+        }
+        #logSelection {
+            background-color: #ff9800;
+            color: white;
+        }
+        #zoomIn, #zoomOut, #resetZoom {
+            background-color: #9e9e9e;
+            color: white;
+        }
+        button:hover {
+            opacity: 0.8;
+        }
+        #selectedIds {
+            /* margin-top: 10px; */
+            padding: 5px;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+        }
+        .instructions {
+            font-size: 0.9em;
+            color: #666;
+            /* margin-bottom: 10px; */
+        }
+		textarea {
+            width: 90%;
+            height: 200px;
+            margin-bottom: 20px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <!-- <h1>XU60 maize ear simFISH spatial transcriptomics</h1> -->
+	<div class="left">
+		<h2>Cluster Map</h2>
+		<div class="checkbox-container" id="checkboxContainer">
+			<!-- Checkboxes will be generated by JavaScript -->
+		</div>
+		<div id="web-legend">
+            <div class="legend-item">
+				<div id="fill-legend">
+                	<strong>Gene 1:</strong> <span class="no-selection">None selected</span>
+				</div>
+				<div class="slider-container">
+					<output id="value-display1">Display threshold:</output><br>
+					<input type="range" id="value-filter1" min="1" max="100" value="1" style="width:90%;">
+				</div>
+            </div>
+            <div class="legend-item">
+				<div id="stroke-legend">
+                	<strong>Gene 2:</strong> <span class="no-selection">None selected</span>
+				</div>
+				<div class="slider-container">
+					<output id="value-display2">Display threshold:</output><br>
+					<input type="range" id="value-filter2" min="1" max="100" value="1" style="width:90%;">
+				</div>
+            </div>
+			<div id="gene-controls">
+				<button id="export-svg">Download SVG image</button><br><br>
+				<button id="export-png">Download png image at quality</button>
+				<!-- <label for="png-quality">png image quality</label> -->
+				<input type="number" id="png-quality" name="png-quality" value="5" size="1" max = "10" min="1"><br><br>
+				<button id="findcell" onclick="highlightCell()">Find a cell</button>
+  				<input type="text" id="highlight-cell" name="highlight-cell">
+			</div>
+			<p>Paste your gene list to check with the "Last gene" and "Next gene" buttons.</p>
+			<textarea id="textInput" placeholder="Enter multiple genes here, each line is one gene ..."></textarea>
+        </div>
+	</div>
+    <div id="container" class="right">
+		<h2>Expression Heatmap</h2>
+        <div id="controls">
+            <div class="gene-control">
+                <label for="section-select">Section:</label>
+                <select id="section-select"></select>
+            </div>
+
+            <div class="gene-control">
+                <label for="fill-gene-select">Gene 1 (cell color):</label>
+                <select id="fill-gene-select">
+                    <option value="">     -- None --     </option>
+                </select>
+                <div id="fill-loading" class="loading"></div>
+            </div>
+
+            <div class="gene-control">
+                <label for="stroke-gene-select">Gene 2 (cell border color):</label>
+                <select id="stroke-gene-select">
+                    <option value="">     -- None --     </option>
+                </select>
+                <div id="stroke-loading" class="loading"></div>
+            </div>
+
+	    <div class="controls">
+		<button id="lastBtn" disabled title="last gene in the text box on the bottom-left corner">Last gene</button>
+		<button id="nextBtn" disabled title="next gene in the text box on the bottom-left corner">Next gene</button>
+            </div>
+	
+            <div class="counter">
+		<span id="currentLine">0</span> / <span id="totalLines">0</span>
+            </div>
+        </div>
+
+        <div class="button-group">
+            <button id="toggleSelection" title="Toggle selection mode to select cells with freehand drawing. Disable to zoom or drag.">Enable Cell Selection</button>
+            <button id="clear">Clear Cell Selection</button>
+			<button id="downloadExpression">download transcripts of selected cells</button>
+        </div>
+        <!-- <div class="instructions">
+            <p id="modeInstructions">Toggle selection mode to select cells with freehand drawing. When not in selection mode: Mouse wheel to zoom, drag to pan</p>
+        </div> -->
+        <div id="selectedIds" style="display: none;">Selected IDs will appear here</div>
+        <div id="svg-wrapper">
+            <div id="svg-container"></div>
+            <div class="zoom-controls">
+                <button class="zoom-btn" id="zoom-in" title="zoom in">+</button>
+                <button class="zoom-btn" id="zoom-out" title="zoom out">-</button>
+                <button class="zoom-btn" id="reset-zoom" title="reset">↻</button>
+                <button class="zoom-btn" id="download-svg" title="download">↓</button>
+            </div>
+        </div>
+
+		<div id="gene-controls">
+			<h3>Help</h3>
+			<p>Here are the <strong>imputed gene expression</strong> for cells in single-molecule fluorescence in situ hybridization (smFISH) for maize ear at stage shown in the image using 60 genes for similarity analysis with the scRNA-seq data based on the methods decribed in <a href="https://link.springer.com/article/10.1186/s13059-025-03811-3" target="_blank">Xu et al. 2025</a> and <a href="https://doi.org/10.1101/2025.05.09.653223" target="_blank">Demesa-Arevalo et al. 2025</a>. Please check the reference below for details of the smFISH experiment and gene imputation process. W2.5 stage alone has 70878 imputed genes, W3.5 stage alone has 72475 imputed genes, and the merged data set has 74464 imputed genes. Below is just a quick guide:</p>
+			<ol>
+				<li>On the left panel (Cluster Map), you can view all or a few clusters of the smFISH with 60 genes.</li>
+				<li>On the right panel (Expression Heatmap), you can check single gene or a pair of gene expression in each cell of the smFISH images.</li>
+				<li>"Gene 1" has heatmap for the cell fill color; "Gene 2" has heatmap for the cell border color. Values are counts per million per cell</li>
+				<li>Select "Gene 1" or "Gene 2" will clear the cluster colors; and <strong>"Gene 1" compete the color fill colors with clusters</strong>.</li>
+				<li>Gene 2 and the clusters can be shown at the same time, but make sure to select "Gene 2" first, then select the clusters.</li>
+				<li>The imputed gene expression has background noises and you can filter the minimum counts to get cleaner heatmap. The default threshold is 25th percentile.</li>
+				<li>You can use the mouse wheel to zoom in or out; drag it to move.Click reset if need to fully zoom out. </li>
+				<li>You can also select cells in a region and get all its imputed transcripts by clicking "Enable Cell Selection" button.</li>
+				<li>You can download a SVG (Scalable Vector Graphics) format image or a high-quality PNG image.</li>
+				<li>You can now click "Enable Cell Selection" to select a group of cells and export all the imputed transcripts of these cells.</li>
+				<li>You can now check a list of genes quickly by pasating them in to the textbox on the bottom left corner; then go to top right corners and use the "Last Gene" and "Next Gene" button to check.</li>
+			</ol>
+			<h3>Reference</h3>
+			<p>Xu X et al.,. High-resolution, stage-specific single-cell and spatial gene expression atlas of in maize inflorescence development. unpublished (keep confidential). 2026 </a></p>
+			
+		</div>
+    </div>
+
+<script id="geneHeatMap" type="module">
+  // Global variables
+  let fillGeneData = {};
+  let strokeGeneData = {};
+  let cellIds = [];
+  let geneList = [];
+
+  let fillColorScale = d3.scaleSequential(d3.interpolateYlOrRd);
+  let strokeColorScale = d3.scaleSequential(t => d3.interpolateCool(1 - t));
+
+  let zoom = d3.zoom();
+  let g = null;
+  let svgElement = null;
+  let svgNode = null;
+
+
+const SECTIONS = [
+  "s1_A1-1",
+  "s1_A1-2",
+  "s1_B1-1",
+  "s1_B1-2",
+  "s1_C1-1",
+  "s1_C1-2",
+  "s2_C1-1"
+];
+
+function sectionToSvgPath(section) {
+  return `images/sections/${section}.svg`;
+}
+
+function initSectionDropdown() {
+  const sel = document.getElementById("section-select");
+  sel.innerHTML = "";
+
+  SECTIONS.forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = s;
+    opt.textContent = s;
+    sel.appendChild(opt);
+  });
+
+  // default selection (open s2_C1-1 on page load)
+   sel.value = SECTIONS.includes("s2_C1-1") ? "s2_C1-1" : SECTIONS[0];
+
+  sel.addEventListener("change", () => {
+    loadSVG(sectionToSvgPath(sel.value));
+  });
+}
+
+
+  // Request tokens to avoid async race (latest selection wins)
+  let fillReqId = 0;
+  let strokeReqId = 0;
+
+// ---- debounce helper (put this OUTSIDE loadGeneNames, once) ----
+function debounceAsync(fn, wait = 250) {
+  let t = null;
+  let lastArgs = null;
+
+  return function (...args) {
+    lastArgs = args;
+    if (t) clearTimeout(t);
+
+    return new Promise((resolve) => {
+      t = setTimeout(async () => {
+        t = null;
+        resolve(await fn(...lastArgs));
+      }, wait);
+    });
+  };
+}
+
+// Debounced wrappers (once)
+const debouncedFillChange = debounceAsync((gene) => handleGeneChange("fill", gene), 250);
+const debouncedStrokeChange = debounceAsync((gene) => handleGeneChange("stroke", gene), 250);
+
+
+  let div = d3.select("body").append("div")
+    .attr("class", "tooltip-donut")
+    .style("opacity", 0);
+
+  
+  const CLI = await new Aioli(["bcftools/1.10"]);
+
+  // Use the directory containing this HTML file.
+  const baseURL = new URL("./", document.location.href).href;
+
+  // Indexed expression data: gene -> cells
+  const dataURL = baseURL + "data/all_sections_sorted_gene_cell.txt.gz";
+  const indexURL = dataURL + ".tbi";
+
+  // Indexed expression data: cell -> genes
+  const dataURL2 = baseURL + "data/all_sections_sorted_cell_gene.txt.gz";
+  const indexURL2 = dataURL2 + ".tbi";
+
+  // Print paths for debugging
+  console.log("Gene data:", dataURL);
+  console.log("Gene index:", indexURL);
+  console.log("Cell data:", dataURL2);
+  console.log("Cell index:", indexURL2);
+
+  await CLI.mount([
+    { name: "test.txt.gz", url: dataURL },
+    { name: "test.txt.gz.tbi", url: indexURL },
+    { name: "test2.txt.gz", url: dataURL2 },
+    { name: "test2.txt.gz.tbi", url: indexURL2 },
+  ]);
+
+  const slider1 = document.getElementById('value-filter1');
+  const valueDisplay1 = document.getElementById('value-display1');
+  const slider2 = document.getElementById('value-filter2');
+  const valueDisplay2 = document.getElementById('value-display2');
+
+  slider1.addEventListener('input', function() {
+    valueDisplay1.textContent = `Display threshold: ${this.value}`;
+    updateAllPolygons();
+  });
+  slider2.addEventListener('input', function() {
+    valueDisplay2.textContent = `Display threshold: ${this.value}`;
+    updateAllPolygons();
+  });
+
+  function showLoading(type, message) {
+    d3.select(`#${type}-loading`).text(message || "Loading...");
+  }
+  function hideLoading(type) {
+    d3.select(`#${type}-loading`).text('');
+  }
+
+  function loadSVG(svgUrl) {
+  showLoading("fill", "Loading SVG...");
+
+  d3.xml(svgUrl).then(function (data) {
+    hideLoading("fill");
+
+    svgNode = data.documentElement;
+    const container = document.getElementById("svg-container");
+    container.innerHTML = "";
+
+    svgElement = d3
+      .select(container)
+      .append("svg")
+      .attr("width", "100%")
+      .attr("height", "100%")
+      .attr("preserveAspectRatio", "xMidYMid meet");
+
+    // Create ONE group (do not duplicate)
+    g = svgElement.append("g");
+    g.node().appendChild(svgNode);
+
+    // Remove embedded <style> from loaded SVG (prevents inherited paint)
+    d3.select(g.node()).selectAll("style").remove();
+
+    // Clear inherited paint from BOTH embedded svg and groups
+    d3.select(g.node())
+      .selectAll("svg, g")
+      .attr("fill", null)
+      .attr("stroke", null)
+      .attr("style", null)
+      .style("fill", null)
+      .style("stroke", null);
+
+    // Force a known default state for cells (empty = lightgray)
+    const CELL_SELECTOR = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+    d3.select(g.node())
+      .selectAll(CELL_SELECTOR)
+      .attr("style", null)
+      .attr("fill", "lightgray")
+      .attr("stroke", "none");
+
+    // Apply cluster colors (based on current checkboxes)
+    if (window.applyClusterColors) window.applyClusterColors();
+
+    // Capture current fills as baseline for ALL cell shapes
+    svgElement.selectAll(CELL_SELECTOR).each(function () {
+      const el = d3.select(this);
+      const base = el.attr("fill") || el.style("fill") || "lightgray";
+      el.attr("data-base-fill", base);
+    });
+
+    // Zoom setup
+    zoom.scaleExtent([0.1, 20]);
+    zoom.on("zoom", (event) => {
+      g.attr("transform", event.transform);
+    });
+    svgElement.call(zoom);
+
+    resetZoom();
+    showInfo();
+    updateAllPolygons();
+  }).catch((error) => {
+    hideLoading("fill");
+    console.error("Error loading SVG:", svgUrl, error);
+    alert("Error loading SVG file: " + svgUrl + "\nSee console for details.");
+  });
+}
+
+
+  window.highlightCell = function highlightCell(){
+    let cellID = document.getElementById("highlight-cell").value;
+    if (cellID == "") alert("Input a cell ID!");
+    else {
+      try {
+        svgElement.select('#' + cellID).attr('fill', "red");
+      } catch (error) {
+        alert("Cell ID not found!");
+      }
+    }
+  }
+
+  function showInfo(){
+  svgElement.selectAll('polygon')
+    .on('mouseover', function (event) {
+      d3.select(this).transition().duration(50).attr('opacity', '.85');
+      div.transition().duration(50).style("opacity", 1);
+
+      let info = this.id + "<br>" + (this.getAttribute("class") || "").replace("circle cluster-", "Cluster ");
+
+      if (fillGeneData && fillGeneData[this.id] !== undefined) {
+        info += "<br>Gene 1 count: " + (+fillGeneData[this.id]).toFixed(0);
+      }
+      if (strokeGeneData && strokeGeneData[this.id] !== undefined) {
+        info += "<br>Gene 2 count: " + (+strokeGeneData[this.id]).toFixed(0);
+      }
+
+      div.html(info)
+        .style("left", (event.pageX + 10) + "px")
+        .style("top", (event.pageY - 15) + "px");
+    })
+    .on('mouseout', function () {
+      d3.select(this).transition().duration(50).attr('opacity', '1');
+      div.transition().duration(50).style("opacity", 0);
+    });
+}
+
+  function resetZoom() {
+    const container = document.getElementById('svg-container');
+    const svgEl = container.querySelector('svg');
+    if (!svgEl || !g) return;
+
+    const svgRect = svgEl.getBoundingClientRect();
+    const contentRect = g.node().getBBox();
+
+    const scale = Math.min(
+      svgRect.width / contentRect.width,
+      svgRect.height / contentRect.height,
+      1
+    );
+
+    const x = svgRect.width / 2 - (contentRect.x + contentRect.width / 2) * scale;
+    const y = svgRect.height / 2 - (contentRect.y + contentRect.height / 2) * scale;
+
+    g.attr('transform', `translate(${x},${y}) scale(${scale})`);
+
+    zoom.transform(
+      d3.select('#svg-container svg'),
+      d3.zoomIdentity.translate(x, y).scale(scale)
+    );
+  }
+
+  async function loadCellNames(filePath) {
+    showLoading("fill", "Loading cell names...");
+    try {
+      const rows = await d3.csv(filePath);
+      cellIds = rows
+        .map(r => {
+          const v = r.cellID ?? r.CellID ?? r.x ?? r.V1 ?? Object.values(r)[0];
+          return (v == null ? "" : String(v)).trim();
+        })
+        .filter(v => v.length > 0);
+
+      hideLoading("fill");
+    } catch (error) {
+      console.error("Error loading cell name CSV:", error);
+      hideLoading("fill");
+      alert("Error processing cell name file. See console for details.");
+    }
+  }
+
+  async function loadGeneNames(filePath) {
+    showLoading("fill", "Loading gene names...");
+    try {
+      geneList = await d3.csv(filePath, d => (d.geneID || "").trim());
+      await updateGeneDropdowns();
+
+
+ $(function () {
+  // destroy if already exists (prevents double init)
+  if ($("#fill-gene-select")[0].selectize) $("#fill-gene-select")[0].selectize.destroy();
+  if ($("#stroke-gene-select")[0].selectize) $("#stroke-gene-select")[0].selectize.destroy();
+
+  $("#fill-gene-select").selectize({
+    onChange: function () {
+      const gene = (this.getValue() || "").trim();
+      debouncedFillChange(gene);
+    },
+  });
+
+  $("#stroke-gene-select").selectize({
+    onChange: function () {
+      const gene = (this.getValue() || "").trim();
+      debouncedStrokeChange(gene);
+    },
+  });
+});
+
+      initSectionDropdown();
+      const sel = document.getElementById("section-select");
+      loadSVG(sectionToSvgPath(sel.value));
+
+      hideLoading("fill");
+    } catch (error) {
+      console.error("Error loading gene names:", error);
+      hideLoading("fill");
+      alert("Error processing gene name file. See console for details.");
+    }
+  }
+
+  async function updateGeneDropdowns() {
+    const fillSelect = d3.select('#fill-gene-select');
+    const strokeSelect = d3.select('#stroke-gene-select');
+
+    fillSelect.selectAll('option:not(:first-child)').remove();
+    strokeSelect.selectAll('option:not(:first-child)').remove();
+
+    fillSelect.selectAll('option.gene')
+      .data(geneList)
+      .enter()
+      .append('option')
+      .attr('class', 'gene')
+      .text(d => d)
+      .attr('value', d => d);
+
+    strokeSelect.selectAll('option.gene')
+      .data(geneList)
+      .enter()
+      .append('option')
+      .attr('class', 'gene')
+      .text(d => d)
+      .attr('value', d => d);
+  }
+
+  // Put this once near the top (after geneList/cellIds vars):
+   const geneDataCache = new Map(); // key: geneIndex (number) -> geneData object
+
+  async function getGeneData(geneIndex) {
+        // 1) cache hit
+       if (geneDataCache.has(geneIndex)) return geneDataCache.get(geneIndex);
+
+       // 2) query
+        const cmd = "bcftools tabix test.txt.gz " + geneIndex;
+        const output = await CLI.exec(cmd);
+
+      // 3) fast parse (output lines are: geneIndex \t cellIndex \t data)
+       const geneData = {};
+       const lines = output.trim().split("\n");
+       for (let i = 0; i < lines.length; i++) {
+    	const parts = lines[i].split("\t");
+    	if (parts.length < 3) continue;
+    	const cellIndex = +parts[1];
+    	const val = +parts[2];
+    	const cellId = cellIds[cellIndex - 1];
+    	if (cellId) geneData[cellId] = val;
+        }
+
+      // 4) store cache
+        geneDataCache.set(geneIndex, geneData);
+        return geneData;
+}
+
+  async function handleGeneChange(type, gene) {
+
+    const reqId = (type === "fill") ? ++fillReqId : ++strokeReqId;
+
+    if (!gene) {
+      if (type === "fill") {
+        fillGeneData = {};
+        clearLegend("fill");
+      } else {
+        strokeGeneData = {};
+        clearLegend("stroke");
+      }
+      updateAllPolygons();
+      return;
+    }
+
+    showLoading(type, `Loading ${gene}...`);
+
+    // Clear only the gene layer while loading (don’t mutate cluster base)
+    if (type === "fill") fillGeneData = {};
+    else strokeGeneData = {};
+    updateAllPolygons();
+
+    const geneKey = gene.trim();
+    const idx0 = geneList.indexOf(geneKey);
+    if (idx0 < 0) {
+      console.log("Gene not found in geneList:", geneKey);
+      hideLoading(type);
+      return;
+    }
+
+    
+    const geneIndex = idx0 + 1;
+    let geneData;
+
+    try {
+      geneData = await getGeneData(geneIndex);
+    } catch (error) {
+      console.error(`Error loading gene ${geneKey}:`, error);
+
+      const stillLatest = (type === "fill")
+        ? (reqId === fillReqId)
+        : (reqId === strokeReqId);
+
+      if (stillLatest) {
+        showLoading(
+          type,
+          `Error loading ${geneKey}. Check Console.`
+        );
+      }
+      return;
+    }
+
+    const stillLatest = (type === "fill")
+      ? (reqId === fillReqId)
+      : (reqId === strokeReqId);
+
+    if (!stillLatest) return;
+
+    const values = Object.values(geneData).filter(v => !isNaN(v));
+    const minVal = d3.min(values);
+    const maxVal = d3.max(values);
+
+    if (type === "fill") {
+      fillGeneData = geneData;
+      fillColorScale.domain([minVal, maxVal]);
+      slider1.min = minVal;
+      slider1.max = maxVal;
+      slider1.value = (maxVal * 0.1).toFixed(0);
+      valueDisplay1.textContent = `Display threshold: ${slider1.value}`;
+      updateLegend("fill", geneKey);
+    } else {
+      strokeGeneData = geneData;
+      strokeColorScale.domain([minVal, maxVal]);
+      slider2.min = minVal;
+      slider2.max = maxVal;
+      slider2.value = (maxVal * 0.1).toFixed(0);
+      valueDisplay2.textContent = `Display threshold: ${slider2.value}`;
+      updateLegend("stroke", geneKey);
+    }
+
+    hideLoading(type);
+    updateAllPolygons();
+  }
+
+// FIXED: Gene 1 selection must NOT inherit cluster base fill.
+function updateAllPolygons() {
+  if (!svgElement || svgElement.empty()) return;
+
+  const fillGene = (document.getElementById('fill-gene-select').value || "").trim();
+  const strokeGene = (document.getElementById('stroke-gene-select').value || "").trim();
+
+  const t1 = +slider1.value;
+  const t2 = +slider2.value;
+
+  // IMPORTANT: repaint ALL cell shapes, not only polygon
+  const CELL_SELECTOR = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+
+  svgElement.selectAll(CELL_SELECTOR).each(function() {
+    const el = d3.select(this);
+    const cellId = el.attr('id');
+
+    // Baseline fill:
+    // - If Gene 1 selected: clear clusters
+    // - Else: use current cluster/base fill stored in data-base-fill
+    let fill = fillGene ? 'lightgray' : (el.attr('data-base-fill') || 'lightgray');
+
+    let stroke = 'none';
+    let strokeWidth = 0;
+
+    // Gene 1 fill overlay
+    if (fillGene && fillGeneData && cellId && fillGeneData[cellId] !== undefined) {
+      const v = +fillGeneData[cellId];
+      if (v > t1) fill = fillColorScale(v);
+    }
+
+    // Gene 2 stroke overlay (must survive cluster repaint)
+    if (strokeGene && strokeGeneData && cellId && strokeGeneData[cellId] !== undefined) {
+      const v = +strokeGeneData[cellId];
+      if (v > t2) {
+        stroke = strokeColorScale(v);
+        strokeWidth = 2;
+      }
+    }
+
+    el
+      .attr('fill', fill)
+      .attr('stroke', stroke)
+      .attr('stroke-width', strokeWidth)
+      .attr('vector-effect', 'non-scaling-stroke');
+  });
+
+  // DO NOT call applyClusterColors here.
+}
+
+// expose to clusterMap module
+window.updateAllPolygons = updateAllPolygons;
+
+
+  function updateLegend(type, gene) {
+    if (!gene) return;
+
+    const geneData = (type === "fill") ? fillGeneData : strokeGeneData;
+    const values = Object.values(geneData).filter(v => !isNaN(v));
+    const minVal = d3.min(values);
+    const maxVal = d3.max(values);
+    const interpolator = (type === "fill") ? d3.interpolateYlOrRd : (t => d3.interpolateCool(1 - t));
+
+    const legend = d3.select(`#${type}-legend`);
+    legend.html('');
+    legend.append('div').html(
+      `<strong>${gene}</strong> (cell ${type === "fill" ? "fill" : "border"} color)`
+    );
+
+    const legendWidth = Math.min(200, document.getElementById('web-legend').offsetWidth * 0.9);
+    const legendHeight = 20;
+
+    const legendSvg = legend.append('svg')
+      .attr('width', legendWidth)
+      .attr('height', legendHeight + 20);
+
+    const defs = legendSvg.append('defs');
+    const gradient = defs.append('linearGradient')
+      .attr('id', `${type}-gradient`)
+      .attr('x1', '0%').attr('y1', '0%')
+      .attr('x2', '100%').attr('y2', '0%');
+
+    [0, 0.2, 0.4, 0.6, 0.8, 1].forEach(stop => {
+      gradient.append('stop')
+        .attr('offset', `${stop * 100}%`)
+        .attr('stop-color', interpolator(stop));
+    });
+
+    legendSvg.append('rect')
+      .attr('width', legendWidth)
+      .attr('height', legendHeight)
+      .style('fill', `url(#${type}-gradient)`);
+
+    legendSvg.append('text')
+      .attr('x', 0)
+      .attr('y', legendHeight + 15)
+      .text(minVal.toFixed(0));
+
+    legendSvg.append('text')
+      .attr('x', legendWidth)
+      .attr('y', legendHeight + 15)
+      .attr('text-anchor', 'end')
+      .text(maxVal.toFixed(0));
+  }
+
+  function clearLegend(type) {
+    const legend = d3.select(`#${type}-legend`);
+    legend.html('');
+    legend.append('strong').text(`${type === "fill" ? "Gene 1" : "Gene 2"} `);
+    legend.append('span').attr('class', 'no-selection').text('None selected');
+  }
+
+
+  // --- SVG / PNG export + legends 
+
+function updateSVGLegends() {
+  if (!svgElement || svgElement.empty() || !g) return;
+
+  // remove any existing export legends (inside g!)
+  d3.select(g.node()).selectAll(".svg-legend-group").remove();
+
+  const fillGene = (document.getElementById("fill-gene-select").value || "").trim();
+  const strokeGene = (document.getElementById("stroke-gene-select").value || "").trim();
+  if (!fillGene && !strokeGene) return;
+
+  // Smaller export legend styling (only add once)
+  const styleSel = svgElement.select('style[data-export-style="1"]');
+  if (styleSel.empty()) {
+    svgElement.append("style")
+      .attr("data-export-style", "1")
+      .html(`
+        .svg-legend text { font: 6pt sans-serif; }
+        .svg-legend-title { font: 6pt sans-serif; font-weight: 600; }
+        .svg-legend-label { font: 5pt sans-serif; }
+      `);
+  }
+
+  // IMPORTANT: use the SAME coordinate space as the artwork
+  const tb = getTissueBox(); // now returns g.getBBox() (see new getTissueBox below)
+
+  // Compact legend sizing
+  const LEGEND_W = 90;
+  const LEGEND_H = 8;
+
+  // Vertical layout metrics (must match addSVGLegend)
+  const ONE_LEGEND_BLOCK_H = 28;
+  const GAP_Y = 6;
+  const numLegends = (fillGene ? 1 : 0) + (strokeGene ? 1 : 0);
+  const totalLegendH = numLegends * ONE_LEGEND_BLOCK_H + (numLegends - 1) * GAP_Y;
+
+  // Place INSIDE tissue: bottom-left corner (in g's coords)
+  const INSET = 12;
+  const legendX = tb.x + INSET;
+  const legendY = tb.y + tb.height - INSET - totalLegendH;
+
+  // Append legend to g (NOT svgElement)
+  const legendGroup = d3.select(g.node()).append("g")
+    .attr("class", "svg-legend-group")
+    .attr("transform", `translate(${legendX}, ${legendY})`);
+
+  let y = 0;
+
+  if (fillGene) {
+    addSVGLegend(legendGroup, "fill", fillGene, 0, y, {
+      width: LEGEND_W, height: LEGEND_H,
+      titleY: 0, barY: 10, labelsY: 24
+    });
+    y += ONE_LEGEND_BLOCK_H + GAP_Y;
+  }
+
+  if (strokeGene) {
+    addSVGLegend(legendGroup, "stroke", strokeGene, 0, y, {
+      width: LEGEND_W, height: LEGEND_H,
+      titleY: 0, barY: 10, labelsY: 24
+    });
+  }
+}
+
+
+function addSVGLegend(container, type, gene, xOffset, yOffset, opts = {}) {
+  const geneData = (type === "fill") ? fillGeneData : strokeGeneData;
+  const values = Object.values(geneData).filter(v => !isNaN(v));
+  if (values.length === 0) return;
+
+  const minVal = d3.min(values);
+  const maxVal = d3.max(values);
+  const interpolator = (type === "fill") ? d3.interpolateYlOrRd : (t => d3.interpolateCool(1 - t));
+
+  const legendGroup = container.append('g')
+    .attr('class', `svg-legend ${type}-legend`)
+    .attr('transform', `translate(${xOffset}, ${yOffset})`);
+
+  const legendWidth  = opts.width  ?? 90;
+  const legendHeight = opts.height ?? 8;
+  const titleY  = opts.titleY  ?? 0;
+  const barY    = opts.barY    ?? 10;
+  const labelsY = opts.labelsY ?? 24;
+
+  legendGroup.append('text')
+    .attr('x', 0)
+    .attr('y', titleY)
+    .attr('class', 'svg-legend-title')
+    .text(`${type === "fill" ? "Fill" : "Stroke"}: ${gene}`);
+
+  // defs live on OUTER svgElement (fine)
+  let defs = svgElement.select('defs#export-defs');
+  if (defs.empty()) defs = svgElement.append('defs').attr('id', 'export-defs');
+
+  const gradientId = `svg-${type}-gradient`;
+  defs.select(`#${gradientId}`).remove();
+
+  const gradient = defs.append('linearGradient')
+    .attr('id', gradientId)
+    .attr('x1', '0%').attr('y1', '0%')
+    .attr('x2', '100%').attr('y2', '0%');
+
+  [0, 0.2, 0.4, 0.6, 0.8, 1].forEach(stop => {
+    gradient.append('stop')
+      .attr('offset', `${stop * 100}%`)
+      .attr('stop-color', interpolator(stop));
+  });
+
+  legendGroup.append('rect')
+    .attr('x', 0)
+    .attr('y', barY)
+    .attr('width', legendWidth)
+    .attr('height', legendHeight)
+    .style('fill', `url(#${gradientId})`)
+    .attr('stroke', '#000')
+    .attr('stroke-width', 0.4);
+
+  legendGroup.append('text')
+    .attr('x', 0)
+    .attr('y', labelsY)
+    .attr('class', 'svg-legend-label')
+    .text(minVal.toFixed(0));
+
+  legendGroup.append('text')
+    .attr('x', legendWidth)
+    .attr('y', labelsY)
+    .attr('class', 'svg-legend-label')
+    .attr('text-anchor', 'end')
+    .text(maxVal.toFixed(0));
+}
+
+
+function getTissueBox() {
+  // Always use the actual artwork bounds in the SAME coordinate system as g
+  return g.node().getBBox();
+}
+
+
+function computePaddedViewBox(tissueBBox, legendBBox) {
+  const minX = Math.min(tissueBBox.x, legendBBox.x);
+  const minY = Math.min(tissueBBox.y, legendBBox.y);
+
+  const maxX = Math.max(
+    tissueBBox.x + tissueBBox.width,
+    legendBBox.x + legendBBox.width
+  );
+  const maxY = Math.max(
+    tissueBBox.y + tissueBBox.height,
+    legendBBox.y + legendBBox.height
+  );
+
+  const w = maxX - minX;
+  const h = maxY - minY;
+
+  // padding in SVG user units, scaled to content size (and a minimum)
+  const pad = Math.max(0.001, 0.000001 * Math.max(w, h));
+
+  return {
+    vbX: minX - pad,
+    vbY: minY - pad,
+    vbW: w + pad * 2,
+    vbH: h + pad * 2
+  };
+}
+
+async function exportSVG() {
+  if (!svgElement || svgElement.empty() || !g) return;
+
+  resetZoom();
+  updateSVGLegends();
+
+  const oldTransform = g.attr("transform");
+  g.attr("transform", null);
+
+  const tissueBBox = getTissueBox();
+  const legendNode = svgElement.select(".svg-legend-group").node();
+  const legendBBox = legendNode
+    ? legendNode.getBBox()
+    : { x: tissueBBox.x, y: tissueBBox.y, width: 0, height: 0 };
+
+  const { vbX, vbY, vbW, vbH } = computePaddedViewBox(tissueBBox, legendBBox);
+
+  const clone = svgElement.node().cloneNode(true);
+  // Remove clip-paths during export (they can crop unexpectedly)
+  clone.querySelectorAll("[clip-path]").forEach(el => el.removeAttribute("clip-path"));
+  clone.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);
+  clone.setAttribute("overflow", "visible");
+
+// IMPORTANT: inner embedded <svg> can clip content during export
+clone.querySelectorAll("svg").forEach(s => {
+  s.setAttribute("overflow", "visible");
+  s.style.overflow = "visible";
+});
+
+  const serializer = new XMLSerializer();
+  let svgString = serializer.serializeToString(clone);
+
+  if (!svgString.match(/^<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)) {
+    svgString = svgString.replace(
+      /^<svg/,
+      '<svg xmlns="http://www.w3.org/2000/svg"'
+    );
+  }
+
+  svgString =
+    '<?xml version="1.0" standalone="no"?>\n' + svgString;
+
+  g.attr("transform", oldTransform);
+  svgElement.selectAll(".svg-legend-group").remove();
+
+  const blob = new Blob([svgString], {
+    type: "image/svg+xml"
+  });
+
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "heatmap_visualization.svg";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function svgToPng(svgString, width, height) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.floor(width));
+      canvas.height = Math.max(1, Math.floor(height));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+
+    img.onerror = reject;
+
+    // safer base64 for non-ascii
+    const encoded = btoa(unescape(encodeURIComponent(svgString)));
+    img.src = "data:image/svg+xml;base64," + encoded;
+  });
+}
+
+function boostStrokeWidthForPNG(cloneSvg, width = 10) {
+  // Only boost cells that currently have a Gene2 stroke set (i.e. stroke != none)
+  const CELL_SELECTOR = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+
+  cloneSvg.querySelectorAll(CELL_SELECTOR).forEach(el => {
+    const stroke = el.getAttribute("stroke");
+    if (stroke && stroke !== "none") {
+      el.setAttribute("stroke-width", String(width));
+      // make sure stroke doesn't scale away / get weird
+      el.setAttribute("vector-effect", "non-scaling-stroke");
+      // avoid inline style overriding attributes
+      if (el.style) el.style.strokeWidth = String(width);
+    }
+  });
+}
+
+
+async function exportPNG() {
+  if (!svgElement || svgElement.empty() || !g) return;
+
+  resetZoom();
+  updateSVGLegends();
+
+  // Temporarily remove zoom transform
+  const oldTransform = g.attr("transform");
+  g.attr("transform", null);
+
+  // Get real bounding boxes
+  const tissueBBox = getTissueBox();
+  const legendNode = svgElement.select(".svg-legend-group").node();
+  const legendBBox = legendNode
+    ? legendNode.getBBox()
+    : { x: tissueBBox.x, y: tissueBBox.y, width: 0, height: 0 };
+
+  const { vbX, vbY, vbW, vbH } = computePaddedViewBox(tissueBBox, legendBBox);
+
+  // Clone the SVG for export
+  const clone = svgElement.node().cloneNode(true);
+
+  // Remove clip-paths during export (they can crop unexpectedly)
+  clone.querySelectorAll("[clip-path]").forEach(el => el.removeAttribute("clip-path"));
+
+  clone.setAttribute("viewBox", `${vbX} ${vbY} ${vbW} ${vbH}`);
+  clone.setAttribute("overflow", "visible");
+
+  // IMPORTANT: inner embedded <svg> can clip content during export
+  clone.querySelectorAll("svg").forEach(s => {
+    s.setAttribute("overflow", "visible");
+    s.style.overflow = "visible";
+  });
+
+  // ONLY FOR PNG: boost Gene2 stroke width to 8 (without changing browser view)
+  boostStrokeWidthForPNG(clone, 8);
+
+  // user-requested scale (1..10)
+  const requestedScale = Math.max(
+    1,
+    Math.min(10, +document.getElementById("png-quality").value || 5)
+  );
+
+  // cap canvas size to avoid silent cropping
+  const MAX_CANVAS = 4096;
+  const capScale = Math.min(
+    requestedScale,
+    MAX_CANVAS / vbW,
+    MAX_CANVAS / vbH
+  );
+
+  const scale = Math.max(0.1, capScale);
+  const outW = Math.max(1, Math.floor(vbW * scale));
+  const outH = Math.max(1, Math.floor(vbH * scale));
+
+  clone.setAttribute("width", outW);
+  clone.setAttribute("height", outH);
+
+  const serializer = new XMLSerializer();
+  let svgString = serializer.serializeToString(clone);
+
+  if (!svgString.match(/^<svg[^>]+xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)) {
+    svgString = svgString.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  // Restore zoom transform (browser state)
+  g.attr("transform", oldTransform);
+  svgElement.selectAll(".svg-legend-group").remove();
+
+  const pngUrl = await svgToPng(svgString, outW, outH);
+
+  const downloadLink = document.createElement("a");
+  downloadLink.href = pngUrl;
+  downloadLink.download = "heatmap_visualization.png";
+  downloadLink.click();
+}
+
+
+  // Boot
+  (async () => {
+    await loadCellNames("data/merged_cell_names.csv");
+    await loadGeneNames("data/merged_gene_names.csv");
+  })();
+
+  document.getElementById('zoom-in').addEventListener('click', function() {
+    d3.select('#svg-container svg').transition().call(zoom.scaleBy, 1.2);
+  });
+  document.getElementById('zoom-out').addEventListener('click', function() {
+    d3.select('#svg-container svg').transition().call(zoom.scaleBy, 0.8);
+  });
+  document.getElementById('reset-zoom').addEventListener('click', resetZoom);
+
+  document.getElementById('export-svg').addEventListener('click', exportSVG);
+  document.getElementById('export-png').addEventListener('click', exportPNG);
+  document.getElementById('download-svg').addEventListener('click', exportSVG);
+
+  // ---------- selection / download logic ----------
+  // (kept as-is from your file, depends on svgElement/g)
+  let isSelectionMode = false;
+  let isDrawing = false;
+  let freehandPath = [];
+  let selectionPath = null;
+  let selectedPolygonIds = [];
+  let svg = null; // set when SVG exists
+
+  const lineGenerator = d3.line().x(d => d[0]).y(d => d[1]);
+
+  const toggleButton = d3.select("#toggleSelection");
+  const modeInstructions = d3.select("#modeInstructions");
+  const downloadExpression = d3.select("#downloadExpression");
+
+  function createArray(length) {
+    let arr = new Array(length || 0), i = length;
+    if (arguments.length > 1) {
+      let args = Array.prototype.slice.call(arguments, 1);
+      while(i--) arr[length-1 - i] = createArray.apply(this, args);
+    }
+    return arr;
+  }
+  function areAllUndefined(arr) {
+    if (arr.length === 0) return true;
+    return arr.every(value => value === undefined);
+  }
+
+  downloadExpression.on("click", async function() {
+    if (selectedPolygonIds.length === 0) return alert("No cells are selected!");
+    d3.select("#selectedIds").text("Preparing data for downloading... Be patient ...");
+
+    let cmd = "bcftools tabix test2.txt.gz";
+    selectedPolygonIds.forEach(cell => {
+      const ind = cellIds.indexOf(cell);
+      cmd += " " + (ind + 1);
+    });
+
+    const output = await CLI.exec(cmd);
+
+    let cellData = createArray(geneList.length, selectedPolygonIds.length);
+    await d3.tsvParse("cellIndex\tgeneIndex\tdata\n" + output, function(d){
+      const cellId = cellIds[(+d.cellIndex) - 1];
+      const col = selectedPolygonIds.indexOf(cellId);
+      cellData[(+d.geneIndex)-1][col] = +d.data;
+    });
+
+    let csvContent = "data:text/csv;charset=utf-8,";
+    csvContent += "Gene," + selectedPolygonIds.join(",") + "\n";
+
+    for (let i = 0; i < geneList.length; i++ ) {
+      if (!areAllUndefined(cellData[i])) {
+        const newArray = Array.from(cellData[i], item => item || 0);
+        csvContent += geneList[i] + "," + newArray.join(",") + "\n";
+      }
+    }
+
+    let encodedUri = encodeURI(csvContent);
+    let link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.style.display = 'none';
+    link.setAttribute("download", "selected-cell-transcripts.csv");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  });
+
+  // When SVG is loaded, set svg for selection tool
+  const origLoadSVG = loadSVG;
+  loadSVG = function(svgUrl){
+    origLoadSVG(svgUrl);
+    // svg will be set after load; safe to set later in toggle handler
+  };
+
+  toggleButton.on("click", function() {
+    svg = svgElement; // ensure defined
+    isSelectionMode = !isSelectionMode;
+
+    if (isSelectionMode) {
+      toggleButton.classed("active", true).text("Disable Cell Selection");
+      modeInstructions.text("Selection mode: Click and drag to select polygons");
+      svg.on(".zoom", null);
+
+      svg.selectAll("polygon").on("click", function() {
+        const polygonId = d3.select(this).attr("id");
+        if (!selectedPolygonIds.includes(polygonId)) selectedPolygonIds.push(polygonId);
+
+        document.getElementById("selectedIds").style.display = 'block';
+        d3.select("#selectedIds").text("Selected Cells: " + selectedPolygonIds.join(", "));
+
+        d3.select(this).attr("fill", "blue");
+      });
+
+      svg.on("mousedown", function(event) {
+        if (!isSelectionMode) return;
+        event.stopPropagation();
+        isDrawing = true;
+        freehandPath = [];
+
+        if (selectionPath) selectionPath.remove();
+        selectionPath = g.append("path")
+          .attr("fill", "rgba(255,255,0,0.2)")
+          .attr("stroke", "orange")
+          .attr("stroke-width", 0.2);
+      });
+
+      svg.on("mousemove", function(event) {
+        if (!isSelectionMode || !isDrawing) return;
+        event.stopPropagation();
+        const point = d3.pointer(event, g.node());
+        freehandPath.push(point);
+        selectionPath.attr("d", lineGenerator(freehandPath));
+      });
+
+      svg.on("mouseup", function(event) {
+        if (!isSelectionMode || !isDrawing) return;
+        event.stopPropagation();
+        isDrawing = false;
+
+        if (freehandPath.length > 0) {
+          freehandPath.push(freehandPath[0]);
+          selectionPath.attr("d", lineGenerator(freehandPath));
+
+          const newSelected = findSelectedPolygons();
+          selectedPolygonIds = [...new Set(selectedPolygonIds.concat(newSelected))];
+
+          document.getElementById("selectedIds").style.display = 'block';
+          d3.select("#selectedIds").text("Selected Cells: " + selectedPolygonIds.join(", "));
+        }
+      });
+
+    } else {
+      toggleButton.classed("active", false).text("Enable Cell Selection");
+      modeInstructions.text("Toggle selection mode to select polygons with freehand drawing");
+      svg.call(zoom);
+      svg.selectAll("polygon").on("click", null);
+
+      if (isDrawing) {
+        isDrawing = false;
+        freehandPath = [];
+        if (selectionPath) selectionPath.remove();
+      }
+    }
+  });
+
+  d3.select("#clear").on("click", () => {
+  if (!svgElement || svgElement.empty()) return;
+
+  if (selectionPath) selectionPath.remove();
+  selectedPolygonIds = [];
+  freehandPath = [];
+  isDrawing = false;
+
+  d3.select("#selectedIds").text("Selection cleared");
+  document.getElementById("selectedIds").style.display = "none";
+
+  // repaint polygons based on current Gene1/Gene2 + cluster state
+  updateAllPolygons();
+});
+
+  function newxy(x, y, ctm){
+    const originalPoint = new DOMPointReadOnly(+x, +y);
+    const newpoint = originalPoint.matrixTransform(ctm);
+    return({x: parseFloat(newpoint.x), y: parseFloat(newpoint.y)});
+  }
+
+  function findSelectedPolygons() {
+    const selectionPolygon = freehandPath.map(p => ({x: p[0], y: p[1]}));
+    const allPolygons = svgElement.selectAll("polygon").nodes();
+    const selectedIds = [];
+
+    allPolygons.forEach(polyElement => {
+      const ctm = polyElement.getCTM();
+      const polyPoints = polyElement.getAttribute("points").trim().split(/\s+/)
+        .map(p => p.split(","))
+        .map(p => newxy(p[0], p[1], ctm));
+
+      if (polygonsIntersect(selectionPolygon, polyPoints)) {
+        selectedIds.push(polyElement.id);
+        d3.select(polyElement).attr("fill", "red");
+      }
+    });
+    return selectedIds;
+  }
+
+  function polygonsIntersect(polyA, polyB) {
+    return polyB.some(point => pointInPolygon(point, polyA));
+  }
+
+  function pointInPolygon(point, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const xi = polygon[i].x, yi = polygon[i].y;
+      const xj = polygon[j].x, yj = polygon[j].y;
+      const intersect = ((yi > point.y) !== (yj > point.y))
+        && (point.x < (xj - xi) * (point.y - yi) / (yj - yi) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  // ---------- gene list textbox navigation ----------
+  const textInput = document.getElementById('textInput');
+  const lastBtn = document.getElementById('lastBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const currentLineSpan = document.getElementById('currentLine');
+  const totalLinesSpan = document.getElementById('totalLines');
+
+  let lines = [];
+  let currentIndex = 0;
+
+  textInput.addEventListener('input', updateLines);
+
+  async function updateLines() {
+    lines = textInput.value.split('\n').filter(line => line.trim() !== '');
+    totalLinesSpan.textContent = lines.length;
+
+    if (lines.length > 0) {
+      currentIndex = 0;
+      await updateDisplay();
+      nextBtn.disabled = lines.length <= 1;
+      lastBtn.disabled = true;
+    } else {
+      currentLineSpan.textContent = "0";
+      nextBtn.disabled = true;
+      lastBtn.disabled = true;
+    }
+  }
+
+  async function updateDisplay() {
+    if (lines.length > 0 && currentIndex >= 0 && currentIndex < lines.length) {
+      let gene = lines[currentIndex].trim();
+      currentLineSpan.textContent = currentIndex + 1;
+
+      let $select1 = $("#fill-gene-select").selectize();
+      let selectizeFill = $select1[0].selectize;
+      selectizeFill.setValue(gene); // triggers onChange -> race-safe now
+
+      lastBtn.disabled = currentIndex === 0;
+      nextBtn.disabled = currentIndex === lines.length - 1;
+    }
+  }
+
+  lastBtn.addEventListener('click', async () => {
+    if (currentIndex > 0) {
+      currentIndex--;
+      await updateDisplay();
+    }
+  });
+
+  nextBtn.addEventListener('click', async () => {
+    if (currentIndex < lines.length - 1) {
+      currentIndex++;
+      await updateDisplay();
+    }
+  });
+
+  // Initialize color scales
+  fillColorScale.domain([0, 1]);
+  strokeColorScale.domain([0, 1]);
+</script>
+
+<script id="clusterMap" type="module">
+  const checkboxContainer = document.getElementById('checkboxContainer');
+
+  //  SAME 13 colors as final smFISH-genes-splitSVG.html
+  const colors = ["#905216", "#057c09", "#1405f5", "#04f91e", "#6da0cd", "#f70310", "#f2fa03", "#fb00e6", "#ff8c00","#00bcd4","#8e3fbf", "#b802f3", "#07a8c7"];
+
+  // create "All" checkbox
+  const checkboxItem = document.createElement('div');
+  checkboxItem.className = 'checkbox-item';
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.id = "checkall";
+  checkbox.value = "checkall";
+
+  const label = document.createElement('label');
+  label.htmlFor = "checkall";
+  label.textContent = "All";
+
+  const colorPreview = document.createElement('span');
+  colorPreview.style.display = 'inline-block';
+  colorPreview.style.width = '15px';
+  colorPreview.style.height = '15px';
+  colorPreview.style.marginLeft = '5px';
+  colorPreview.style.border = '1px';
+  colorPreview.style.visibility = "hidden";
+
+  checkboxItem.appendChild(colorPreview);
+  checkboxItem.appendChild(checkbox);
+  checkboxItem.appendChild(label);
+  checkboxContainer.appendChild(checkboxItem);
+
+  //  SAME cluster annotation (0–12) as final
+  const annotation = [
+    "Cortex",
+    "Determinate lateral organ/Leaf",
+    "Xylem and Bundle Sheath",
+    "Abaxial meristem periphery",
+    "Pith",
+    "Adaxial meristem periphery",
+    "Meristem base",
+    "Stem cell",
+    "Meristem epidermis and ground tissue",
+    "Phloem",
+    "Ground tissue",
+    "Epidermis at leaf abaxial",
+    "Ground tissue"
+  ];
+  const MAX_CLUSTERS = annotation.length; // 13
+
+  //  SAME CELL_SELECTOR as final
+  const CELL_SELECTOR = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+
+// Reusable painter (geneHeatMap will call this after SVG load)
+window.applyClusterColors = function () {
+  const root = d3.select("#svg-container");
+  const CELL_SELECTOR = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+
+  // 1) Clear inline style only (so attributes control fill)
+  //    (Does NOT remove stroke attributes set by Gene 2)
+  root.selectAll(CELL_SELECTOR).attr("style", null);
+
+  // 2) Reset ONLY fill to gray (never touch stroke here)
+  root.selectAll(CELL_SELECTOR)
+    .attr("fill", "lightgray");
+
+  // 3) Apply selected clusters (still do NOT touch stroke)
+  for (let i = 0; i < MAX_CLUSTERS; i++) {
+    const cb = document.getElementById(`color-${i}`);
+    if (cb && cb.checked) {
+      const clusterSelector = CELL_SELECTOR
+        .split(",")
+        .map(s => `${s.trim()}.cluster-${i}`)
+        .join(", ");
+
+      root.selectAll(clusterSelector)
+        .attr("fill", colors[i]);
+    }
+  }
+
+  // 4) Update baseline fill for ALL cell shapes (not only polygon)
+  root.selectAll(CELL_SELECTOR).each(function () {
+    const el = d3.select(this);
+    el.attr("data-base-fill", el.attr("fill") || "lightgray");
+  });
+
+  // 5) Re-apply Gene 1/Gene 2 overlays AFTER clusters
+  if (window.updateAllPolygons) window.updateAllPolygons();
+};
+
+  // Add event listener (checkall)
+  checkbox.addEventListener('change', function() {
+    let clist = document.getElementsByClassName("clusterColor");
+
+    if (this.checked) {
+      for (let j = 0; j < clist.length; ++j) clist[j].checked = true;
+      window.applyClusterColors();
+    } else {
+      for (let j = 0; j < clist.length; ++j) clist[j].checked = false;
+
+      const root = d3.select("#svg-container");
+
+      // Reset ONLY fills to gray (keep Gene 2 strokes)
+      root.selectAll(CELL_SELECTOR)
+  	.attr("style", null)       // clears inline style only
+  	.attr("fill", "lightgray") // only fill reset
+  	.attr("stroke", null)      // IMPORTANT: do NOT force stroke="none"
+  	.attr("stroke-width", null);
+
+
+      // Also update baseline fill for ALL cell shapes
+	const CELL_SELECTOR_ALL = "polygon, path, circle, rect, ellipse, polyline, line, .circle";
+	root.selectAll(CELL_SELECTOR_ALL).each(function () {
+  	   const el = d3.select(this);
+  	   el.attr("data-base-fill", el.attr("fill") || "lightgray");
+	});
+
+
+             // Re-apply gene overlay
+     if (window.updateAllPolygons) window.updateAllPolygons();
+    }
+  });
+
+  // Build checkboxes (0–12)
+  for (let i = 0; i < MAX_CLUSTERS; i++) {
+    const checkboxItem = document.createElement('div');
+    checkboxItem.className = 'checkbox-item';
+
+    const clusterCheckbox = document.createElement('input');
+    clusterCheckbox.type = 'checkbox';
+    clusterCheckbox.id = `color-${i}`;
+    clusterCheckbox.value = i;
+    clusterCheckbox.className = "clusterColor";
+
+    const label = document.createElement('label');
+    label.htmlFor = `color-${i}`;
+    label.textContent = i + " " + annotation[i];
+
+    const colorPreview = document.createElement('span');
+    colorPreview.style.display = 'inline-block';
+    colorPreview.style.width = '15px';
+    colorPreview.style.height = '15px';
+    colorPreview.style.backgroundColor = colors[i];
+    colorPreview.style.marginLeft = '5px';
+    colorPreview.style.border = '1px solid #000';
+
+    checkboxItem.appendChild(colorPreview);
+    checkboxItem.appendChild(clusterCheckbox);
+    checkboxItem.appendChild(label);
+    checkboxContainer.appendChild(checkboxItem);
+
+    clusterCheckbox.addEventListener('change', function() {
+      if (window.applyClusterColors) window.applyClusterColors();
+    });
+  }
+
+  // Apply once (default unchecked => lightgray)
+  if (window.applyClusterColors) window.applyClusterColors();
+</script>
+
+</body>
+</html>
